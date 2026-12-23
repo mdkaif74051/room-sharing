@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Room-Sharing Admin</title>
+<meta name="claude:search" content="Room-Sharing is a roommate expense tracker. Roommates add their name, photo and number, log shopping with prices, enter monthly rent and electricity, and see each person's share. Colourful teal and marigold design.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;--bg:#0f6e73;--card:#fffdf6;--ink:#17333a;--mute:#58737a;--hot:#d63a6a;--sun:#ffc23c;--line:#cfe0dc}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#072f36;--card:#10242b;--ink:#eef7f4;--mute:#9bb8bb;--line:#2a464d}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#072f36;--card:#10242b;--ink:#eef7f4;--mute:#9bb8bb;--line:#2a464d}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 "Nunito Sans",sans-serif;color:var(--ink);background:radial-gradient(circle at 90% 0,#d63a6a88,transparent 40%),radial-gradient(circle at 0 60%,#ffc23c55,transparent 40%),var(--bg);background-attachment:fixed;min-height:100vh}
+main{max-width:760px;margin:auto;padding:16px}
+header{color:#fff;padding:14px 4px}
+h1,h2{font-family:"Baloo 2",sans-serif;margin:0;line-height:1.2}
+h1{font-size:2.6rem;color:var(--sun)}h2{font-size:1.4rem;margin-bottom:10px}
+section{background:var(--card);border-radius:18px;padding:16px;margin-bottom:16px;border-top:6px solid var(--sun)}
+input,select,button{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-width:0}
+button{background:var(--hot);color:#fff;border:0;font-weight:700;cursor:pointer}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+label{font-size:.85rem;color:var(--mute);display:grid}
+.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.row div{flex:1;min-width:0;overflow-wrap:anywhere}.row small{display:block;color:var(--mute)}
+.row b{white-space:nowrap}.x{background:none;color:var(--hot);padding:6px}
+.av{width:52px;height:52px;border-radius:50%;object-fit:cover;background:var(--sun);color:#17333a;display:grid;place-items:center;font-weight:700;flex:none}
+#msg{color:#fff;font-weight:700}
+@media(max-width:480px){main{padding:10px}h1{font-size:2.1rem}.f{grid-template-columns:1fr}.row{flex-wrap:wrap}}
+.wa{display:inline-block;background:#1f8f4e;color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;text-decoration:none}
+</style>
+<main>
+<header><h1>Room-Sharing</h1><div>Shop, pay the bills and split fairly with your roommates.</div><p><label style="color:#fff">Month <input type="month" id="month"></label></p><p><a class="wa" id="wa" target="_blank" rel="noopener">Share on WhatsApp</a></p><p><a class="wa" id="navHome">Shopping page</a> <a class="wa" id="navAdmin">Admin page</a></p><div id="msg" role="status">Loading…</div></header>
+
+<section><h2>Login</h2><p>Only students approved by the admin can log in. The admin adds students, fills in the bills and deletes entries. Phone numbers are visible only to the admin.</p>
+<div class="f" id="loginBox"><input id="aEmail" type="email" autocapitalize="none" spellcheck="false" placeholder="Email" autocomplete="username"><input id="aPass" type="password" placeholder="Password" autocomplete="current-password"><label><span><input type="checkbox" onchange="document.getElementById('aPass').type=this.checked?'text':'password'"> Show password</span></label><button id="login">Log in</button><button id="forgot">Forgot password?</button></div>
+<button id="logout" hidden>Log out</button></section>
+
+<div id="app" hidden>
+<section data-page="admin"><h2>Students</h2><p id="notAdmin">Only the admin can add or delete students.</p><div id="members"></div>
+<div class="f" id="addBox" hidden>
+<input id="mName" placeholder="Your name" maxlength="40">
+<input id="mEmail" type="email" placeholder="Student email">
+<input id="mPhone" type="tel" placeholder="Phone number" maxlength="15">
+<label>Your photo<input id="mPhoto" type="file" accept="image/*"></label>
+<label><span><input id="mAdmin" type="checkbox"> This person is also an admin</span></label>
+<button id="addM">Add student</button></div></section>
+
+<section data-page="home"><h2>Shopping</h2><div class="f">
+<select id="who" aria-label="Who bought it"></select>
+<input id="item" placeholder="Item (e.g. vegetables)" maxlength="60">
+<input id="price" type="number" min="0" placeholder="Price ₹">
+<input id="date" type="date" aria-label="Date">
+<button id="addI">Add purchase</button></div><div id="items"></div></section>
+
+<section data-page="home"><h2>Rent and electricity</h2><div class="f">
+<label>Room rent ₹<input id="rent" type="number" min="0"></label>
+<label>Electricity units<input id="units" type="number" min="0"></label>
+<label>Rate per unit ₹<input id="rate" type="number" min="0" step="0.1"></label>
+<button id="saveB">Save bills</button></div><p id="billText"></p></section>
+
+<section data-page="home"><h2>Monthly split</h2><div id="split"></div></section>
+</div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+const PAGE="admin";
+// Paste your Firebase web app config here
+const firebaseConfig={apiKey:"AIzaSyA9PEH4c3vSwMHSz8XrN1hryhVdqEeuHTE",authDomain:"room-sharing-7b83e.firebaseapp.com",projectId:"room-sharing-7b83e",appId:"1:941994059809:web:c79557f2bf521aa1269b60"};
+let room=location.hash.slice(1);
+try{room=room||localStorage.getItem("roomCode")}catch(e){}
+if(!room||room.length<20)room=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
+try{localStorage.setItem("roomCode",room)}catch(e){}
+history.replaceState(null,"","#"+room);
+window.onhashchange=()=>location.reload();
+document.querySelectorAll("[data-page]").forEach(e=>e.hidden=e.dataset.page!==PAGE);
+document.getElementById("navHome").href="index.html#"+room;
+document.getElementById("navAdmin").href="admin.html#"+room;
+document.getElementById("wa").href="https://wa.me/?text="+encodeURIComponent("Join our Room-Sharing page: "+new URL("./",location.href).href+"#"+room);
+const $=id=>document.getElementById(id);
+let data={members:{},items:{},bills:{},phones:{}},db=null,ready=false,admin=false,stopPhones=null;
+const moved=new Set();
+let authTurn=0;
+const roleDoc=email=>firebase.firestore().collection("students").doc(email);
+const today=new Date(),iso=new Date(today-today.getTimezoneOffset()*6e4).toISOString();
+$("month").value=iso.slice(0,7);$("date").value=iso.slice(0,10);
+const money=n=>"₹"+(Math.round(n*100)/100).toLocaleString("en-IN");
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const say=t=>$("msg").textContent=t;
+function row(box,pic,title,sub,amount,onDel){
+  const r=el("div",null,"row");
+  if(pic!==null){const a=el(pic.src?"img":"span",pic.src?null:pic.name.slice(0,1).toUpperCase(),"av");if(pic.src){a.src=pic.src;a.alt=pic.name}r.append(a)}
+  const d=el("div",title);d.append(el("small",sub));r.append(d,el("b",amount));
+  if(onDel&&admin){const b=el("button","Delete","x");b.onclick=()=>{if(b.textContent==="Delete"){b.textContent="Tap to confirm";return}onDel()};r.append(b)}
+  box.append(r);
+}
+async function write(col,id,value){
+  if(!ready){say("Still loading, please try again.");return false}
+  try{
+    if(db){const ref=db.doc(col+"/"+id);value?await ref.set(value):await ref.delete()}
+    else{value?data[col][id]=value:delete data[col][id];localStorage.setItem("roomSharing",JSON.stringify(data));render()}
+    say(db?"Saved. All roommates can see it.":"Saved on this device only.");return true
+  }catch(e){say("Could not save. Check your internet. Only the admin can delete entries.");return false}
+}
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function render(){
+  const m=$("month").value,members=Object.entries(data.members);
+  const items=Object.entries(data.items).filter(([,i])=>i.date.startsWith(m)).sort((a,b)=>b[1].date.localeCompare(a[1].date));
+  const nameOf=id=>data.members[id]?.name||"Removed roommate";
+  $("members").replaceChildren();
+  members.forEach(([id,p])=>row($("members"),{src:p.photo,name:p.name},p.name,admin?(data.phones[id]?.phone||""):"","",async()=>{
+    const email=data.phones[id]?.email;
+    if(email===firebase.auth().currentUser.email)return say("You cannot delete yourself.");
+    if(email){try{await roleDoc(email).set({active:false})}catch(e){return say("Could not remove the student. Check your internet.")}}
+    if(await write("phones",id,null))write("members",id,null)}));
+  if(admin&&db)members.forEach(([id,p])=>{if(p.phone&&!moved.has(id)){moved.add(id);db.doc("phones/"+id).set({phone:p.phone}).then(()=>db.doc("members/"+id).set({name:p.name,photo:p.photo||""})).catch(()=>moved.delete(id))}});
+  $("addBox").hidden=!admin;$("saveB").hidden=!admin;["rent","units","rate"].forEach(k=>$(k).disabled=!admin);$("notAdmin").hidden=admin;
+  if(!members.length)$("members").append(el("p","No students yet. The admin can add them."));
+  const chosen=$("who").value;
+  $("who").replaceChildren(new Option("Who bought it?",""),...members.map(([id,p])=>new Option(p.name,id)));
+  $("who").value=data.members[chosen]?chosen:"";
+  $("items").replaceChildren();
+  items.forEach(([id,i])=>row($("items"),null,i.item,nameOf(i.who)+", "+i.date,money(i.price),admin?()=>write("items",id,null):null));
+  if(!items.length)$("items").append(el("p","No shopping added this month."));
+  const b=data.bills[m]||{rent:0,units:0,rate:0};
+  ["rent","units","rate"].forEach(k=>{if(document.activeElement!==$(k))$(k).value=b[k]||""});
+  const light=b.units*b.rate,shop=items.reduce((s,[,i])=>s+i.price,0),total=shop+light+b.rent;
+  $("billText").textContent="Electricity bill: "+money(light)+" ("+b.units+" units)";
+  $("split").replaceChildren(el("p","Shopping "+money(shop)+", rent "+money(b.rent)+", electricity "+money(light)+". Total "+money(total)+"."));
+  if(!members.length)return;
+  const share=total/members.length;
+  members.forEach(([id,p])=>{
+    const spent=items.filter(([,i])=>i.who===id).reduce((s,[,i])=>s+i.price,0),due=share-spent;
+    row($("split"),null,p.name,"Share "+money(share)+", already spent "+money(spent),(due<0?"Gets back ":"To pay ")+money(Math.abs(due)));
+  });
+}
+const shrink=file=>new Promise((ok,no)=>{const img=new Image(),url=URL.createObjectURL(file);
+  img.onload=()=>{const c=document.createElement("canvas");c.width=c.height=112;const s=Math.min(img.width,img.height);
+    c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,112,112);URL.revokeObjectURL(url);ok(c.toDataURL("image/jpeg",.7))};
+  img.onerror=no;img.src=url});
+$("addM").onclick=async()=>{
+  const name=$("mName").value.trim(),phone=$("mPhone").value.trim(),file=$("mPhoto").files[0];
+  if(!name||!/^\+?\d{10,13}$/.test(phone.replace(/\s/g,"")))return say("Enter the name and a valid phone number.");
+  const email=$("mEmail").value.trim().toLowerCase();
+  if(!/^[^@\s\/]+@[^@\s\/]+\.[^@\s\/]+$/.test(email))return say("Enter the student's email.");
+  if(email===firebase.auth().currentUser.email&&!$("mAdmin").checked)return say("This is your own email. Tick the admin box.");
+  let photo="";try{if(file)photo=await shrink(file)}catch(e){return say("That photo could not be read. Choose a JPG or PNG.")}
+  try{await roleDoc(email).set({active:true,admin:$("mAdmin").checked})}catch(e){return say("Could not add the student. Check the Firestore rules.")}
+  const id=newId();
+  if(await write("members",id,{name,photo})&&await write("phones",id,{phone,email}))$("mName").value=$("mEmail").value=$("mPhone").value=$("mPhoto").value="",$("mAdmin").checked=false;
+};
+$("addI").onclick=async()=>{
+  const who=$("who").value,item=$("item").value.trim(),price=+$("price").value,date=$("date").value;
+  if(!who||!item||!(price>0)||!date)return say("Choose your name and enter the item, price and date.");
+  if(await write("items",newId(),{who,item,price,date})){$("item").value=$("price").value="";$("month").value=date.slice(0,7);render()}
+};
+$("saveB").onclick=()=>write("bills",$("month").value,{rent:+$("rent").value||0,units:+$("units").value||0,rate:+$("rate").value||0});
+$("month").onchange=render;
+$("login").onclick=async()=>{
+  if(!db)return say("Database is not connected.");
+  try{await firebase.auth().signInWithEmailAndPassword($("aEmail").value.trim().toLowerCase(),$("aPass").value);$("aPass").value="";say("Logged in.")}
+  catch(e){
+    const why={"auth/invalid-credential":"Wrong email or password.","auth/invalid-login-credentials":"Wrong email or password.","auth/wrong-password":"Wrong password.","auth/user-not-found":"No account with this email.","auth/invalid-email":"The email is not written correctly.","auth/user-disabled":"This account is disabled.","auth/too-many-requests":"Too many tries. Wait a while and try again.","auth/network-request-failed":"No internet connection."};
+    say("Login failed. "+(why[e.code]||"")+" ["+e.code+"]");$("msg").scrollIntoView({block:"center"})}
+};
+$("forgot").onclick=async()=>{
+  const email=$("aEmail").value.trim();
+  if(!email)return say("Type your email first, then tap Forgot password.");
+  if(!db)return say("Database is not connected.");
+  try{await firebase.auth().sendPasswordResetEmail(email);say("If this email has an account, a reset link has been sent. Check spam too.")}
+  catch(e){say("Could not send the reset link. Check the email.")}
+};
+$("logout").onclick=()=>firebase.auth().signOut();
+let stops=[];
+function watchAuth(){firebase.auth().onAuthStateChanged(async u=>{
+  const turn=++authTurn;
+  stops.forEach(f=>f());stops=[];ready=false;
+  data={members:{},items:{},bills:{},phones:{}};
+  admin=false;
+  $("loginBox").hidden=!!u;$("logout").hidden=!u;$("app").hidden=!u;
+  if(!u){render();say("Please log in.");return}
+  say("Loading…");
+  $("app").hidden=true;
+  try{
+    const role=await roleDoc(u.email).get({source:"server"});
+    if(turn!==authTurn)return;
+    if(role.exists&&role.data().active!==true)return say("The admin has removed your access.");
+    admin=!role.exists||role.data().admin===true;
+  }catch(e){if(turn===authTurn)say("Could not check your account. Check your internet and the Firestore rules.");return}
+  $("app").hidden=false;
+  const seen=new Set();
+  const listen=col=>stops.push(db.collection(col).onSnapshot(s=>{
+    data[col]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));seen.add(col);
+    if(!ready&&["members","items","bills"].every(c=>seen.has(c))){ready=true;say("")}
+    render();
+  },()=>say("Could not load data. Check your internet or ask the admin.")));
+  ["members","items","bills"].forEach(listen);
+  if(admin)listen("phones");
+})}
+(async()=>{
+  try{if(firebaseConfig.projectId){firebase.initializeApp(firebaseConfig);const fs=firebase.firestore();
+    db={doc:p=>fs.doc("rooms/"+room+"/"+p),collection:c=>fs.collection("rooms/"+room+"/"+c)}}}catch(e){db=null}
+  if(!db){say("Database is not connected. Check your internet and reopen the page.");return}
+  watchAuth();
+})();
+</script>
